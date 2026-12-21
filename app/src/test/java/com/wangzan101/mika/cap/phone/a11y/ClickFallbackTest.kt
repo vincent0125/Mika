@@ -10,13 +10,17 @@ class ClickFallbackTest {
     private val w = 1080
     private val h = 2400
 
-    @Test fun underKeyboardOnlyWhenTheTargetOverlapsTheIme() {
+    @Test fun touchesStayOnThePartTheKeyboardLeavesUncovered() {
         val ime = listOf(0, 1500, 1080, 2400)
-        assertTrue(ClickFallback.underKeyboard(ime, 540, 1800, 541, 1801))
-        assertTrue("box partly under the keyboard", ClickFallback.underKeyboard(ime, 100, 1400, 980, 1600))
-        assertFalse("point just above the keyboard", ClickFallback.underKeyboard(ime, 540, 1499, 541, 1500))
-        assertFalse("no keyboard", ClickFallback.underKeyboard(null, 540, 1800, 541, 1801))
-        assertFalse("unreadable bounds", ClickFallback.underKeyboard(listOf(0, 1500), 540, 1800, 541, 1801))
+        assertTrue(ClickFallback.underKeyboard(ime, 540, 1800))
+        assertFalse(ClickFallback.underKeyboard(ime, 540, 1499))
+        assertFalse(ClickFallback.underKeyboard(null, 540, 1800))
+        val row = listOf(0, 1300, 1080, 1600)
+        assertEquals("clipped to the visible strip", listOf(0, 1300, 1080, 1500), ClickFallback.clearOfKeyboard(ime, row))
+        assertNull("fully covered", ClickFallback.clearOfKeyboard(ime, listOf(100, 1600, 300, 1700)))
+        assertEquals("no keyboard", row, ClickFallback.clearOfKeyboard(null, row))
+        assertEquals("beside a floating keyboard", listOf(0, 1000, 400, 1200),
+            ClickFallback.clearOfKeyboard(listOf(400, 900, 1000, 1300), listOf(0, 1000, 700, 1200)))
     }
 
     @Test fun picksSmallestClickableTargetContainingPoint() {
