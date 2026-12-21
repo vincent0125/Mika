@@ -35,8 +35,12 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         // 落点附近的画面也看一眼:勾上个复选框这种小变化,整屏的粗格子看不出来
         val spot = rect.centerX() to rect.centerY()
         val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
-            clock.mark()
-            screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
+            // 目标被键盘盖住时,补点的触摸会打到键盘上的键 → 不补点
+            if (ClickFallback.underKeyboard(imePixels(), rect.left, rect.top, rect.right, rect.bottom)) false
+            else {
+                clock.mark()
+                screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
+            }
         }
         if (target == null) return@withContext screen.verified(relocatedTo = relocatedTo, spot = spot) {
             screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
@@ -50,6 +54,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        keyboardOver(x, y)?.let { return@withContext it }
         screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }, spot = x to y) { screen.tapAt(x, y) }
     }
 
@@ -171,5 +176,16 @@ internal class ScreenActions(private val screen: AndroidScreen) {
     suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
         screen.verified { screen.injectKey(keyCode) }
+    }
+
+    private fun imePixels(): List<Int>? = screen.textInput.imeBounds()?.let { listOf(it.left, it.top, it.right, it.bottom) }
+
+    /** 坐标点落在输入法上:不点、不按任何键,回 [KEYBOARD_COVERED] 让模型先收起键盘、重读画面再点。没盖到回 null。 */
+    private fun keyboardOver(x: Int, y: Int): ActionResult? =
+        if (ClickFallback.underKeyboard(imePixels(), x, y, x + 1, y + 1)) ActionResult.Failed(KEYBOARD_COVERED, HINT_KEYBOARD_COVERED) else null
+
+    companion object {
+        const val KEYBOARD_COVERED = "keyboard_covered"
+        const val HINT_KEYBOARD_COVERED = "Hide the keyboard (e.g. press Back) and read the screen again before tapping."
     }
 }

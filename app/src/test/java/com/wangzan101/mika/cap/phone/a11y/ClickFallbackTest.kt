@@ -10,6 +10,15 @@ class ClickFallbackTest {
     private val w = 1080
     private val h = 2400
 
+    @Test fun underKeyboardOnlyWhenTheTargetOverlapsTheIme() {
+        val ime = listOf(0, 1500, 1080, 2400)
+        assertTrue(ClickFallback.underKeyboard(ime, 540, 1800, 541, 1801))
+        assertTrue("box partly under the keyboard", ClickFallback.underKeyboard(ime, 100, 1400, 980, 1600))
+        assertFalse("point just above the keyboard", ClickFallback.underKeyboard(ime, 540, 1499, 541, 1500))
+        assertFalse("no keyboard", ClickFallback.underKeyboard(null, 540, 1800, 541, 1801))
+        assertFalse("unreadable bounds", ClickFallback.underKeyboard(listOf(0, 1500), 540, 1800, 541, 1801))
+    }
+
     @Test fun picksSmallestClickableTargetContainingPoint() {
         val card = ClickFallback.Candidate("card", 0, 200, 1080, 600, label = "Repository card")
         val star = ClickFallback.Candidate("star", 900, 240, 1040, 360, label = "Star")

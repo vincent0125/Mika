@@ -35,6 +35,13 @@ internal object ClickFallback {
     )
     private val ID_SPLIT = Regex("(?=[A-Z])|[/_\\-.:]+")
 
+    /**
+     * 目标(像素框 [left, top, right, bottom),点就给 1×1)和输入法窗口 [ime]([l, t, r, b] 像素,没有输入法为 null)重叠:
+     * 坐标点会落到键盘的键上,不点。
+     */
+    fun underKeyboard(ime: List<Int>?, left: Int, top: Int, right: Int, bottom: Int): Boolean =
+        ime != null && ime.size == 4 && left < ime[2] && ime[0] < right && top < ime[3] && ime[1] < bottom
+
     /** 包含一点的可点候选:[item] 调用方对象,[left]/[top]/[right]/[bottom] 为裁剪到屏幕内的像素边界。 */
     data class Candidate<T>(
         val item: T,
