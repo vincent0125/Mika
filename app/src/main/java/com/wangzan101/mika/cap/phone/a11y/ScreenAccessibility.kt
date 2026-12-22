@@ -5,6 +5,7 @@ import com.wangzan101.mika.diag.MikaLog
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.InputMethod
 import android.app.Notification
 import android.content.Intent
 import android.graphics.Bitmap
@@ -14,6 +15,7 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.annotation.RequiresApi
 import com.wangzan101.mika.core.screen.uistate.ScreenEvent
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -34,20 +36,34 @@ open class ScreenAccessibility : AccessibilityService() {
 
     private class DisplayEvent(val displayId: Int, val event: AccessibilityEvent)
 
+    internal val editorState = A11yInputMethodState()
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): InputMethod {
+        editorState.finish()
+        return MikaInputMethod(this)
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
         serviceInfo?.let { info ->
-            if (info.flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) {
-                info.flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            val inputMethodFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+            } else {
+                0
+            }
+            val flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or inputMethodFlag
+            if (flags != info.flags) {
+                info.flags = flags
                 serviceInfo = info
             }
         }
         uiEvents.incrementAndGet()
         eventClocks.resetAll()
         windowDisplays.invalidate()
+        _instance.value?.editorState?.finish()
         _instance.value = this
         splash = MainSplashSkip(this) { pkg ->
             val app = application as? com.wangzan101.mika.MikaApp
@@ -70,6 +86,7 @@ open class ScreenAccessibility : AccessibilityService() {
     }
 
     private fun clearInstance() {
+        editorState.finish()
         _instance.compareAndSet(this, null)
         eventClocks.resetAll()
         windowDisplays.invalidate()
@@ -107,6 +124,25 @@ open class ScreenAccessibility : AccessibilityService() {
         fun resolvedDisplayId(): Int {
             if (cachedDisplayId == UNRESOLVED_DISPLAY) cachedDisplayId = displayOf(event)
             return cachedDisplayId
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && editorState.active) {
+            val pkg = event.packageName?.toString()
+            val owner = editorState.activeOwner()
+            if (owner != null && event.displayId == owner.displayId && event.windowId == owner.windowId) {
+                val source = runCatching { event.source }.getOrNull()
+                val keeping = isContainerKeepingFocusedOwner(source, owner.node)
+                editorState.focusChanged(event.displayId, event.windowId, source, pkg, keeping)
+            } else if (owner == null && pkg != null && editorState.hasPendingFor(pkg)) {
+                val source = runCatching { event.source }.getOrNull()
+                val ownerNow = editorState.activeOwner()
+                val keeping = if (ownerNow != null && event.displayId == ownerNow.displayId && event.windowId == ownerNow.windowId) {
+                    isContainerKeepingFocusedOwner(source, ownerNow.node)
+                } else false
+                editorState.focusChanged(event.displayId, event.windowId, source, pkg, keeping)
+            } else {
+                editorState.focusChanged(event.displayId, event.windowId, null, pkg)
+            }
         }
         // 所有屏共用计数。其他屏的事件至多让连续点击多等一次,不用为此查询屏号或复制事件。
         if (event.eventType and AndroidScreen.IGNORED_EVENTS == 0) {

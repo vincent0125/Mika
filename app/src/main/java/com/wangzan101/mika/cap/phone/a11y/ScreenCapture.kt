@@ -70,11 +70,16 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         val foreground = if (r.topPackage == null) foregroundTaskPackage() else null
         val snap = NodeSnapshot(snapshotId(), r.entries)
         if (register) screen.ids.put(snap)
+        val pendingReadback = screen.a11y.editorState.hasPendingReadback
         ScreenSnapshot(
             snapshotId = snap.id,
             packageName = r.topPackage,
             elements = r.entries.map { entry ->
-                entry.element
+                val field = entry.element
+                // 单步输入后的内联读屏(register=true)和效果判定都会复用这一次快照;一次性读回标记只在提交后置位一次。
+                if (!pendingReadback || !field.focused || field.secret) return@map field
+                val actual = screen.inputEditor(entry.node)?.readAfterCommit() ?: return@map field
+                applyCommitReadback(field, actual)
             },
             width = screen.screenWidth,
             height = screen.screenHeight,
