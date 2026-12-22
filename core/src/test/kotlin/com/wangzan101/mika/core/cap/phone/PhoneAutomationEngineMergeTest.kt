@@ -21,6 +21,16 @@ class PhoneAutomationEngineMergeTest {
         assertEquals(content(PhoneAutomationEngine.appendPage(first, second)), content(PhoneAutomationEngine.prependPage(second, first)))
     }
 
+    /** 「好的」看着像状态行,但上一屏没有:是新消息,不能丢。 */
+    @Test fun aNewShortMessageAfterTheOverlapIsKept() {
+        val a = listOf("明天几点开会", "下午三点可以吗", "已读", "16:31")
+        val b = listOf("明天几点开会", "下午三点可以吗", "16:31", "已读", "好的", "16:32", "那到时候见")
+        assertEquals(a + listOf("好的", "16:32", "那到时候见"), PhoneAutomationEngine.appendPage(a, b))
+        val older = listOf("那就这样", "嗯", "明天几点开会", "已读", "下午三点可以吗", "16:31")
+        val newer = listOf("明天几点开会", "下午三点可以吗", "已读", "16:31", "再见啦")
+        assertEquals(listOf("那就这样", "嗯") + newer, PhoneAutomationEngine.prependPage(newer, older))
+    }
+
     @Test fun exactOverlapAndSingleLineMatchUnchanged() {
         assertEquals(listOf("a1", "b1", "c1", "d1"), PhoneAutomationEngine.appendPage(listOf("a1", "b1", "c1"), listOf("b1", "c1", "d1")))
         val acc = listOf("第一条消息", "已读", "第二条消息", "9:01")
