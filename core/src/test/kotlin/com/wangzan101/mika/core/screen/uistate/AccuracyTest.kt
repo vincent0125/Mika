@@ -183,7 +183,7 @@ class AccuracyTest {
         assertEquals(Verification.MISMATCH, run(FakeField("", format = { "${it}设置" }), reacted = true))
     }
 
-    /** 写进去了但字不对 → 先清空(读回确认是空的)再重打一次;清不空最多试 CLEAR_TRIES 次就照实回报、不重打;全角半角不算不对。 */
+    /** 写进去了但字不对 → 先清空(读回确认是空的)再重打一次;清不空最多试 CLEAR_TRIES 次,照旧重打一次、照实回报;全角半角不算不对。 */
     @Test fun wrongTextIsClearedUntilEmptyThenRetypedOnce() {
         var first = true
         val garbled = FakeField("", format = { if (first) { first = false; "WW$it" } else it })
@@ -192,7 +192,7 @@ class AccuracyTest {
 
         val stubborn = FakeField("", clearable = false, format = { "${it}设置" })
         assertEquals(Verification.MISMATCH, type(stubborn, "WLAN"))
-        assertEquals(1 + CLEAR_TRIES, stubborn.writes)   // 清不空:试 CLEAR_TRIES 次就停,不重打
+        assertEquals(2 + CLEAR_TRIES, stubborn.writes)   // 打 1 次 + 清 CLEAR_TRIES 次 + 重打 1 次:框里留着打好的字
 
         assertEquals(Verification.MATCH, type(FakeField("", format = { "ＷＬＡＮ" }), "WLAN"))
     }
