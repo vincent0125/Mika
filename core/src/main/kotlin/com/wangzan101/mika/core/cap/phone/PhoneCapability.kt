@@ -39,14 +39,14 @@ internal class PhoneCapability(
     appTempo: (String) -> AppTempo = { AppTempo.NORMAL },
     private val appCapped: (String) -> Boolean = { false },
     idle: IdleScroll? = null,
+    /** 盯开屏广告计时用的时钟(见 [SplashAdSkipper]);测试给虚拟时间的。 */
+    val clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
     /**
      * phone_collect 只是滚动读列表时,这个 App 跳过停留([pacing])吗?默认都不跳(行为不变)。
      * 宿主按自己的名单给:例如聊天 / 邮件这类只读列表的滚动不需要模拟人读的停留。拿不到包名一律照停;
      * 限制浏览快慢(计屏数)的 App([appCapped])就算在名单里也一律照停;屏数照算([afterWrite] 不动)。
      */
     val collectSkipsDwell: (String) -> Boolean = { false },
-    /** 盯开屏广告计时用的时钟(见 [SplashAdSkipper]);测试给虚拟时间的。 */
-    val clock: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
 ) : Capability {
     val dwell = AppDwell(pacing, appTempo, appCapped, idle)
 
