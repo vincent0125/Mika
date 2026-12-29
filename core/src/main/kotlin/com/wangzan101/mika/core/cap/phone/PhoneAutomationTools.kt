@@ -74,9 +74,11 @@ internal object PhoneCollect : PhoneTool {
         var noNewPages = 0
         var stopped = "page_limit"
         var finalScreen: JsonObject? = null
+        var scrolledScreen: JsonObject? = null // 上一次滚动结果已带整屏时,这一屏直接用,不再读第二次
         for (page in 0 until pages) {
-            val read = sub.run(Part.ToolCall("${ctx.callId}.read${page + 1}", "phone_list_elements", "{}"))
-            val content = read.content
+            val content = scrolledScreen
+                ?: sub.run(Part.ToolCall("${ctx.callId}.read${page + 1}", "phone_list_elements", "{}")).content
+            scrolledScreen = null
             if (content["ok"] != JsonPrimitive(true)) {
                 stopped = (content["error"] as? JsonPrimitive)?.contentOrNull ?: "read_failed"
                 break
@@ -119,6 +121,7 @@ internal object PhoneCollect : PhoneTool {
                 break
             }
             scrolled++
+            scrolledScreen = ScrolledScreen.asRead(effectiveScroll.content)
         }
         val output = collected.take(maxItems)
         val joined = output.joinToString("\n")
